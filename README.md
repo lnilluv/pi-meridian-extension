@@ -6,7 +6,7 @@ Without this extension, pi's default system prompt triggers an `"You're out of e
 
 ## What it does
 
-- **Registers a `meridian` provider** with the current Meridian Claude models, including Opus 5.5, Sonnet 5, Fable 5.1, and Mythos 5.1
+- **Registers a `meridian` provider** with the current Meridian Claude models, including Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and Mythos 5.1
 - **Rewrites the system prompt** to avoid the extra-usage error, preserving project context and working directory. Fable 5 keeps its full prompt.
 - **Sends Pi's session ID** as `x-session-affinity` so Meridian can identify tool-result continuations. Explicit affinity headers are preserved.
 - **Auto-starts Meridian** on session start if the local proxy isn't running. Remote URLs never trigger local startup.
@@ -16,6 +16,7 @@ Without this extension, pi's default system prompt triggers an `"You're out of e
 
 | ID | Name |
 |----|------|
+| `meridian/claude-sonnet-5-5` | Claude Sonnet 5.5 |
 | `meridian/claude-sonnet-5` | Claude Sonnet 5 |
 | `meridian/claude-sonnet-4-6` | Claude Sonnet 4.6 |
 | `meridian/claude-opus-5-5` | Claude Opus 5.5 |
@@ -25,14 +26,16 @@ Without this extension, pi's default system prompt triggers an `"You're out of e
 | `meridian/claude-opus-4-8` | Claude Opus 4.8 |
 | `meridian/claude-fable-5` | Claude Fable 5 |
 | `meridian/claude-fable-5-1` | Claude Fable 5.1 |
+| `meridian/claude-fable-5-2` | Claude Fable 5.2 |
 | `meridian/claude-mythos-5-1` | Claude Mythos 5.1 (Project Glasswing) |
+| `meridian/claude-haiku-5-5` | Claude Haiku 5.5 |
 | `meridian/claude-haiku-4-5` | Claude Haiku 4.5 |
 
 Use them with `--model`, e.g. `--model meridian/claude-fable-5-1:xhigh`.
 
-Mythos 5.1 is invitation-only for Project Glasswing customers. Fable 5.1 and Mythos 5.1 use Anthropic's $10/$50 per-million-token rates and $0.25 per-million-token cache reads. Opus 5.5 uses $4/$20 rates, $0.20 cache reads, and $5 five-minute cache writes. Opus 5.5, Fable 5.1, and Mythos 5.1 require always-on adaptive thinking; the extension removes unsupported sampling fields and forced tool choices. Anthropic binds their thinking blocks to the model and conversation: keep prompts and tools unchanged mid-session, and start a fresh Pi session when switching models if those turns include Opus 5.5, Fable 5.1, or Mythos 5.1.
+Mythos 5.1 is invitation-only for Project Glasswing customers. Fable 5.1 and Mythos 5.1 use Anthropic's $10/$50 per-million-token rates and $0.25 per-million-token cache reads. Fable 5.2 uses $8/$40 rates and $0.20 cache reads. Opus 5.5 uses $4/$20 rates, $0.20 cache reads, and $5 five-minute cache writes. Sonnet 5.5 uses $2/$10 rates and $0.10 cache reads. Haiku 5.5 uses $0.10/$0.50 rates, rising to $0.50/$2.50 for requests above 100k input tokens. Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.1, Fable 5.2, and Mythos 5.1 require always-on adaptive thinking; the extension removes unsupported sampling fields, and removes forced tool choices for every one of them except Haiku 5.5, which accepts them. Anthropic binds their thinking blocks to the model and conversation: keep prompts and tools unchanged mid-session, and start a fresh Pi session when switching models if those turns include one of these models.
 
-Opus, Fable, and Mythos models start with a conservative 200k context window and refresh from Meridian's `/v1/models` catalog. Eligible subscriptions then advertise the 1M tier; without a successful catalog, the extension keeps the safe 200k baseline. After a successful refresh, Pi retains the last-known catalog during an aborted refresh.
+Opus, Sonnet 5.5, Haiku 5.5, Fable, and Mythos models start with a conservative 200k context window and refresh from Meridian's `/v1/models` catalog. Eligible subscriptions then advertise the 1M tier; without a successful catalog, the extension keeps the safe 200k baseline. After a successful refresh, Pi retains the last-known catalog during an aborted refresh.
 
 ## Install
 
@@ -40,7 +43,7 @@ Opus, Fable, and Mythos models start with a conservative 200k context window and
 pi install npm:pi-meridian-extension
 ```
 
-Requires pi 0.81.1 or newer and [Meridian](https://github.com/rynfar/meridian) 1.75.0 or newer installed globally:
+Requires pi 0.81.1 or newer and [Meridian](https://github.com/rynfar/meridian) 1.90.0 or newer installed globally:
 
 ```bash
 npm install -g @rynfar/meridian

@@ -12,12 +12,18 @@ const exec = promisify(execCallback);
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:3456";
 const DEFAULT_PORT = Number(new URL(DEFAULT_BASE_URL).port) || 3456;
-const MIN_MERIDIAN_VERSION = "1.75.0";
+const MIN_MERIDIAN_VERSION = "1.90.0";
 const HEALTH_TIMEOUT_MS = 3000;
 const STARTUP_WAIT_MS = 6000;
 const STARTUP_POLL_MS = 500;
 const DEFAULT_MODEL_INPUT: ("text" | "image")[] = ["text", "image"];
 const DEFAULT_CONTEXT_WINDOW = 200000;
+const SONNET_5_5_COST = {
+	input: 2,
+	output: 10,
+	cacheRead: 0.1,
+	cacheWrite: 2.5,
+} as const;
 const SONNET_5_COST = {
 	input: 2,
 	output: 10,
@@ -54,6 +60,28 @@ const FABLE_5_1_COST = {
 	cacheRead: 0.25,
 	cacheWrite: 12.5,
 } as const;
+const FABLE_5_2_COST = {
+	input: 8,
+	output: 40,
+	cacheRead: 0.2,
+	cacheWrite: 10,
+} as const;
+// Anthropic charges the whole request at the higher rate above 100k input tokens.
+const HAIKU_5_5_COST = {
+	input: 0.1,
+	output: 0.5,
+	cacheRead: 0.01,
+	cacheWrite: 0.125,
+	tiers: [
+		{
+			inputTokensAbove: 100_000,
+			input: 0.5,
+			output: 2.5,
+			cacheRead: 0.05,
+			cacheWrite: 0.625,
+		},
+	],
+};
 const HAIKU_COST = {
 	input: 1,
 	output: 5,
@@ -62,6 +90,9 @@ const HAIKU_COST = {
 } as const;
 const ADAPTIVE_MODEL_IDS = new Set([
 	"claude-opus-5-5",
+	"claude-sonnet-5-5",
+	"claude-haiku-5-5",
+	"claude-fable-5-2",
 	"claude-sonnet-5",
 	"claude-sonnet-4-6",
 	"claude-opus-5",
@@ -74,12 +105,18 @@ const ADAPTIVE_MODEL_IDS = new Set([
 ]);
 const ALWAYS_ON_ADAPTIVE_MODEL_IDS = new Set([
 	"claude-opus-5-5",
+	"claude-sonnet-5-5",
+	"claude-haiku-5-5",
+	"claude-fable-5-2",
 	"claude-fable-5",
 	"claude-fable-5-1",
 	"claude-mythos-5-1",
 ]);
 const SAMPLING_UNSUPPORTED_MODEL_IDS = new Set([
 	"claude-opus-5-5",
+	"claude-sonnet-5-5",
+	"claude-haiku-5-5",
+	"claude-fable-5-2",
 	"claude-sonnet-5",
 	"claude-opus-5",
 	"claude-opus-4-7",
@@ -90,6 +127,8 @@ const SAMPLING_UNSUPPORTED_MODEL_IDS = new Set([
 ]);
 const FORCED_TOOL_CHOICE_UNSUPPORTED_MODEL_IDS = new Set([
 	"claude-opus-5-5",
+	"claude-sonnet-5-5",
+	"claude-fable-5-2",
 	"claude-fable-5-1",
 	"claude-mythos-5-1",
 ]);
@@ -99,6 +138,17 @@ const MAX_EFFORT_MODEL_IDS = new Set([
 ]);
 
 const MERIDIAN_MODELS: ProviderModelConfig[] = [
+	{
+		id: "claude-sonnet-5-5",
+		name: "Claude Sonnet 5.5 (Meridian)",
+		reasoning: true,
+		thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+		input: DEFAULT_MODEL_INPUT,
+		cost: SONNET_5_5_COST,
+		contextWindow: DEFAULT_CONTEXT_WINDOW,
+		maxTokens: 128_000,
+		compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+	},
 	{
 		id: "claude-sonnet-5",
 		name: "Claude Sonnet 5 (Meridian)",
@@ -192,12 +242,34 @@ const MERIDIAN_MODELS: ProviderModelConfig[] = [
 		compat: { forceAdaptiveThinking: true, supportsTemperature: false },
 	},
 	{
+		id: "claude-fable-5-2",
+		name: "Claude Fable 5.2 (Meridian)",
+		reasoning: true,
+		thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+		input: DEFAULT_MODEL_INPUT,
+		cost: FABLE_5_2_COST,
+		contextWindow: DEFAULT_CONTEXT_WINDOW,
+		maxTokens: 128_000,
+		compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+	},
+	{
 		id: "claude-mythos-5-1",
 		name: "Claude Mythos 5.1 (Meridian)",
 		reasoning: true,
 		thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
 		input: DEFAULT_MODEL_INPUT,
 		cost: FABLE_5_1_COST,
+		contextWindow: DEFAULT_CONTEXT_WINDOW,
+		maxTokens: 128_000,
+		compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+	},
+	{
+		id: "claude-haiku-5-5",
+		name: "Claude Haiku 5.5 (Meridian)",
+		reasoning: true,
+		thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+		input: DEFAULT_MODEL_INPUT,
+		cost: HAIKU_5_5_COST,
 		contextWindow: DEFAULT_CONTEXT_WINDOW,
 		maxTokens: 128_000,
 		compat: { forceAdaptiveThinking: true, supportsTemperature: false },
@@ -300,7 +372,7 @@ function normalizeModelRequest(
 			? toolChoice.type
 			: toolChoice;
 		if (toolChoiceType === "any" || toolChoiceType === "tool") {
-			// Fable 5.1 and Mythos 5.1 reject forced tool use. Removing the
+			// These models reject forced tool use. Removing the
 			// choice lets the model decide normally instead of returning a 400.
 			delete normalized.tool_choice;
 		}
@@ -310,7 +382,7 @@ function normalizeModelRequest(
 		return normalized;
 	}
 	if (normalized.thinking.type === "disabled") {
-		// Fable 5/5.1 and Mythos 5.1 only support always-on adaptive thinking.
+		// Always-on adaptive models do not accept disabled thinking.
 		// Omitting the field selects that mode without sending a 400-inducing
 		// `type: "disabled"` request.
 		if (ALWAYS_ON_ADAPTIVE_MODEL_IDS.has(modelId)) delete normalized.thinking;
