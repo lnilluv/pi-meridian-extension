@@ -952,11 +952,11 @@ test("Fable-tier 5.1 models remove forced tool choices but preserve normal choic
 	}
 });
 
-for (const modelId of [
-	"claude-opus-5-5",
-	"claude-sonnet-5-5",
-	"claude-haiku-5-5",
-	"claude-fable-5-2",
+for (const [modelId, forcedToolChoice] of [
+	["claude-opus-5-5", false],
+	["claude-sonnet-5-5", false],
+	["claude-haiku-5-5", true],
+	["claude-fable-5-2", false],
 ]) {
 	test(`${modelId} uses always-on adaptive thinking and rejects legacy options`, async () => {
 		const pi = await registerWithEnv();
@@ -977,8 +977,13 @@ for (const modelId of [
 
 		assert.deepEqual(payload.thinking, { type: "adaptive" });
 		assert.deepEqual(payload.output_config, { effort: "xhigh" });
-		for (const key of ["temperature", "top_p", "top_k", "tool_choice"]) {
+		for (const key of ["temperature", "top_p", "top_k"]) {
 			assert.equal(key in payload, false);
+		}
+		if (forcedToolChoice) {
+			assert.deepEqual(payload.tool_choice, { type: "tool", name: "read" });
+		} else {
+			assert.equal("tool_choice" in payload, false);
 		}
 
 		const disabled = await hook({ payload: { thinking: { type: "disabled" } } }, ctx);

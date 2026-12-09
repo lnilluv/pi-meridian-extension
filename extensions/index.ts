@@ -128,7 +128,6 @@ const SAMPLING_UNSUPPORTED_MODEL_IDS = new Set([
 const FORCED_TOOL_CHOICE_UNSUPPORTED_MODEL_IDS = new Set([
 	"claude-opus-5-5",
 	"claude-sonnet-5-5",
-	"claude-haiku-5-5",
 	"claude-fable-5-2",
 	"claude-fable-5-1",
 	"claude-mythos-5-1",
