@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Add Claude Sonnet 5.5, Haiku 5.5, and Fable 5.2 to the Meridian provider with Anthropic pricing and always-on adaptive thinking.
+
+### Compatibility
+- Raise the supported Meridian minimum to 1.90.0, the first release that serves all three models.
+
 ## [0.2.5] - 2026-09-23
 
 ### Security

@@ -264,6 +264,12 @@ test("provider model catalog uses safe context defaults before refresh", async (
 	const pi = await registerWithEnv();
 	const provider = pi.providers.get("meridian");
 
+	const sonnet55Cost = {
+		input: 2,
+		output: 10,
+		cacheRead: 0.1,
+		cacheWrite: 2.5,
+	};
 	const sonnet5Cost = {
 		input: 2,
 		output: 10,
@@ -300,6 +306,27 @@ test("provider model catalog uses safe context defaults before refresh", async (
 		cacheRead: 0.25,
 		cacheWrite: 12.5,
 	};
+	const fable52Cost = {
+		input: 8,
+		output: 40,
+		cacheRead: 0.2,
+		cacheWrite: 10,
+	};
+	const haiku55Cost = {
+		input: 0.1,
+		output: 0.5,
+		cacheRead: 0.01,
+		cacheWrite: 0.125,
+		tiers: [
+			{
+				inputTokensAbove: 100_000,
+				input: 0.5,
+				output: 2.5,
+				cacheRead: 0.05,
+				cacheWrite: 0.625,
+			},
+		],
+	};
 	const haikuCost = {
 		input: 1,
 		output: 5,
@@ -307,6 +334,17 @@ test("provider model catalog uses safe context defaults before refresh", async (
 		cacheWrite: 1.25,
 	};
 	assert.deepEqual(provider.models, [
+		{
+			id: "claude-sonnet-5-5",
+			name: "Claude Sonnet 5.5 (Meridian)",
+			reasoning: true,
+			thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+			input: ["text", "image"],
+			cost: sonnet55Cost,
+			contextWindow: 200_000,
+			maxTokens: 128_000,
+			compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+		},
 		{
 			id: "claude-sonnet-5",
 			name: "Claude Sonnet 5 (Meridian)",
@@ -392,12 +430,34 @@ test("provider model catalog uses safe context defaults before refresh", async (
 			compat: { forceAdaptiveThinking: true, supportsTemperature: false },
 		},
 		{
+			id: "claude-fable-5-2",
+			name: "Claude Fable 5.2 (Meridian)",
+			reasoning: true,
+			thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+			input: ["text", "image"],
+			cost: fable52Cost,
+			contextWindow: 200_000,
+			maxTokens: 128_000,
+			compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+		},
+		{
 			id: "claude-mythos-5-1",
 			name: "Claude Mythos 5.1 (Meridian)",
 			reasoning: true,
 			thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
 			input: ["text", "image"],
 			cost: fable51Cost,
+			contextWindow: 200_000,
+			maxTokens: 128_000,
+			compat: { forceAdaptiveThinking: true, supportsTemperature: false },
+		},
+		{
+			id: "claude-haiku-5-5",
+			name: "Claude Haiku 5.5 (Meridian)",
+			reasoning: true,
+			thinkingLevelMap: { off: null, xhigh: "xhigh", max: "max" },
+			input: ["text", "image"],
+			cost: haiku55Cost,
 			contextWindow: 200_000,
 			maxTokens: 128_000,
 			compat: { forceAdaptiveThinking: true, supportsTemperature: false },
@@ -892,32 +952,42 @@ test("Fable-tier 5.1 models remove forced tool choices but preserve normal choic
 	}
 });
 
-test("Opus 5.5 uses always-on adaptive thinking and rejects legacy options", async () => {
-	const pi = await registerWithEnv();
-	pi.thinkingLevel = "xhigh";
-	const hook = pi.handlers.get("before_provider_request");
-	const ctx = {
-		model: { provider: "meridian", id: "claude-opus-5-5" },
-		cwd: "/workspace",
-		getSystemPrompt: () => "system",
-	};
-	const payload = await hook({ payload: {
-		thinking: { type: "enabled", budget_tokens: 16_384 },
-		temperature: 0.7,
-		top_p: 0.8,
-		top_k: 20,
-		tool_choice: { type: "tool", name: "read" },
-	} }, ctx);
+for (const modelId of [
+	"claude-opus-5-5",
+	"claude-sonnet-5-5",
+	"claude-haiku-5-5",
+	"claude-fable-5-2",
+]) {
+	test(`${modelId} uses always-on adaptive thinking and rejects legacy options`, async () => {
+		const pi = await registerWithEnv();
+		pi.thinkingLevel = "xhigh";
+		const hook = pi.handlers.get("before_provider_request");
+		const ctx = {
+			model: { provider: "meridian", id: modelId },
+			cwd: "/workspace",
+			getSystemPrompt: () => "system",
+		};
+		const payload = await hook({ payload: {
+			thinking: { type: "enabled", budget_tokens: 16_384 },
+			temperature: 0.7,
+			top_p: 0.8,
+			top_k: 20,
+			tool_choice: { type: "tool", name: "read" },
+		} }, ctx);
 
-	assert.deepEqual(payload.thinking, { type: "adaptive" });
-	assert.deepEqual(payload.output_config, { effort: "xhigh" });
-	for (const key of ["temperature", "top_p", "top_k", "tool_choice"]) {
-		assert.equal(key in payload, false);
-	}
+		assert.deepEqual(payload.thinking, { type: "adaptive" });
+		assert.deepEqual(payload.output_config, { effort: "xhigh" });
+		for (const key of ["temperature", "top_p", "top_k", "tool_choice"]) {
+			assert.equal(key in payload, false);
+		}
 
-	const disabled = await hook({ payload: { thinking: { type: "disabled" } } }, ctx);
-	assert.equal("thinking" in disabled, false);
-});
+		const disabled = await hook({ payload: { thinking: { type: "disabled" } } }, ctx);
+		assert.equal("thinking" in disabled, false);
+
+		const auto = await hook({ payload: { tool_choice: { type: "auto" } } }, ctx);
+		assert.deepEqual(auto.tool_choice, { type: "auto" });
+	});
+}
 
 test("Claude 4.6 maps pi xhigh thinking to max effort", async () => {
 	const pi = await registerWithEnv();
@@ -1102,7 +1172,7 @@ test("session_start preserves passthrough and version warnings", async (t) => {
 		},
 		{
 			message:
-				"This extension requires Meridian >=1.75.0; runtime v1.59.0 may not support the registered models.",
+				"This extension requires Meridian >=1.90.0; runtime v1.59.0 may not support the registered models.",
 			level: "warning",
 		},
 	]);
@@ -1179,7 +1249,7 @@ test("/meridian start preserves passthrough and version warnings", async (t) => 
 	assert.equal(notifications.length, 2);
 	assert.match(notifications[0].message, /Pi-owned tools are not forwarded/);
 	assert.equal(notifications[0].level, "warning");
-	assert.match(notifications[1].message, /requires Meridian >=1.75.0/);
+	assert.match(notifications[1].message, /requires Meridian >=1.90.0/);
 	assert.equal(notifications[1].level, "warning");
 });
 
@@ -1269,7 +1339,7 @@ test("/meridian health displays runtime version when available", async (t) => {
 		text: async () =>
 			JSON.stringify({
 				status: "healthy",
-				version: "1.75.0",
+				version: "1.90.0",
 				mode: "sdk",
 				auth: {
 					loggedIn: true,
@@ -1293,7 +1363,7 @@ test("/meridian health displays runtime version when available", async (t) => {
 
 	assert.equal(notifications.length, 1);
 	assert.equal(notifications[0].level, "info");
-	assert.match(notifications[0].message, /Version: 1\.75\.0/);
+	assert.match(notifications[0].message, /Version: 1\.90\.0/);
 });
 
 test("/meridian health explains when Meridian is draining", async (t) => {
@@ -1438,5 +1508,5 @@ test("/meridian health warns when the runtime is too old", async (t) => {
 
 	assert.equal(notifications.length, 1);
 	assert.equal(notifications[0].level, "warning");
-	assert.match(notifications[0].message, /requires Meridian >=1\.75\.0/);
+	assert.match(notifications[0].message, /requires Meridian >=1\.90\.0/);
 });
